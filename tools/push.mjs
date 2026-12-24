@@ -15,4 +15,4 @@ const T=[];let miss=0;
 if(q.to.includes('*')){let p='';do{const r=await fetch(`${D}/push?pageSize=300${p?'&pageToken='+encodeURIComponent(p):''}`,{headers:A});if(!r.ok){console.log('주소 읽기 실패',r.status);process.exit(1)}const j=await r.json();for(const d of j.documents||[])T.push(d.fields.t.stringValue);p=j.nextPageToken}while(p)}
 else for(const u of q.to){const r=await fetch(`${D}/push/${encodeURIComponent(u)}`,{headers:A});if(r.status===404){miss++;continue}if(!r.ok){console.log('주소 읽기 실패',r.status);process.exit(1)}T.push((await r.json()).fields.t.stringValue)}
 let ok=0,bad={};for(const t of T){const r=await fetch(`https://fcm.googleapis.com/v1/projects/${P}/messages:send`,{method:'POST',headers:A,body:JSON.stringify({message:{token:t,data:{id:String(q.id),t:String(M.t),b:String(M.b)},webpush:{headers:{Urgency:'high',TTL:'86400'}}}})});if(r.ok)ok++;else bad[r.status]=(bad[r.status]||0)+1}
-console.log(`보냄 ${ok}, 허용하지 않은 사람 ${miss}, 실패 ${JSON.stringify(bad)}`);if(!ok&&q.to.length)process.exitCode=2;
+console.log(`보냄 ${ok}, 허용하지 않은 사람 ${miss}, 실패 ${JSON.stringify(bad)}`);if(Object.keys(bad).length)process.exitCode=2;
