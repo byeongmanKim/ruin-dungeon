@@ -103,6 +103,14 @@ service cloud.firestore {
         && request.resource.data.h is int && request.resource.data.h >= 0 && request.resource.data.h <= 9999;
     }
 
+    // 알림 주소: 본인만 적고, 보고, 지운다
+    match /push/{id} {
+      allow get, delete: if me(id);
+      allow create, update: if me(id) && now()
+        && request.resource.data.keys().hasOnly(['t', 'at'])
+        && request.resource.data.t is string && request.resource.data.t.size() >= 20 && request.resource.data.t.size() <= 400;
+    }
+
     // 주간 순위: b 대장전, m 버려진 말. 이번 주 것만, 자기 것만, 오늘까지의 날만
     match /boards/{bd}/s/{id} {
       function cap() { return bd.matches('.*_b$') ? 160 : 150; }

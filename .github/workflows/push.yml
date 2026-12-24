@@ -1,0 +1,16 @@
+name: 알림 보내기
+on:
+  push:
+    branches: [main]
+    paths: [push.json]
+permissions:
+  contents: read
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/push.mjs
+        env:
+          FCM_SA: ${{ secrets.FCM_SA }}
