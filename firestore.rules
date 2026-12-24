@@ -1,0 +1,103 @@
+rules_version = '2';
+// 남은 말들: 먹빛 전장. 웹 베타 규칙
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function on() { return request.auth != null; }
+    function me(id) { return on() && request.auth.uid == id; }
+    function now() { return request.resource.data.at == request.time; }
+    function nick(s) { return s is string && s.size() >= 2 && s.size() <= 8 && s.matches('^[0-9A-Za-z가-힣]+$'); }
+    function who(s) { return s in ['narin', 'solleon', 'bau']; }
+    // 하루는 한국 새벽 5시, 한 주는 월요일 새벽 5시에 바뀐다
+    function day() { return int((request.time.toMillis() + 14400000) / 86400000); }
+    function week() { return int((day() + 3) / 7); }
+    function pair(a, b) { return a < b ? a + '_' + b : b + '_' + a; }
+
+    // 저장: 본인만
+    match /saves/{id} {
+      allow get, delete: if me(id);
+      allow create, update: if me(id) && now()
+        && request.resource.data.keys().hasOnly(['data', 'rev', 'at'])
+        && request.resource.data.data is string && request.resource.data.data.size() <= 60000
+        && request.resource.data.rev is int;
+    }
+
+    // 명함: 닉네임이나 친구로 찾아온 사람만 본다. 모두 훑어보기는 막는다
+    match /cards/{id} {
+      allow get: if on();
+      allow delete: if me(id);
+      allow create, update: if me(id) && now()
+        && request.resource.data.keys().hasOnly(['nick', 'rep', 'g', 'pow', 'at'])
+        && nick(request.resource.data.nick) && who(request.resource.data.rep)
+        && getAfter(/databases/$(database)/documents/names/$(request.resource.data.nick.lower())).data.uid == id
+        && request.resource.data.g is int && request.resource.data.g >= 1 && request.resource.data.g <= 5
+        && request.resource.data.pow is int && request.resource.data.pow >= 0 && request.resource.data.pow <= 9999;
+    }
+
+    // 닉네임: 한 사람만 쓴다. 영어 큰 글자와 작은 글자는 같은 것으로 본다
+    match /names/{key} {
+      allow get: if on();
+      allow delete: if on() && resource.data.uid == request.auth.uid;
+      allow create: if on() && now() && nick(key) && key == key.lower()
+        && request.resource.data.keys().hasOnly(['uid', 'at']) && request.resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/cards/$(request.auth.uid)).data.nick.lower() == key;
+    }
+
+    // 친구 사이: 두 사람만 본다. 받은 사람만 허락할 수 있다
+    match /links/{id} {
+      allow get: if on() && (resource == null || request.auth.uid in resource.data.us);
+      allow list: if on() && request.auth.uid in resource.data.us && request.query.limit <= 80;
+      allow delete: if on() && request.auth.uid in resource.data.us;
+      allow create: if on() && now()
+        && request.resource.data.keys().hasOnly(['us', 'fr', 'ok', 'at'])
+        && request.resource.data.us is list && request.resource.data.us.size() == 2
+        && request.resource.data.us[0] < request.resource.data.us[1]
+        && id == request.resource.data.us[0] + '_' + request.resource.data.us[1]
+        && request.auth.uid in request.resource.data.us
+        && request.resource.data.fr == request.auth.uid && request.resource.data.ok == false
+        && !exists(/databases/$(database)/documents/blocks/$(request.resource.data.us[0] + '_' + request.resource.data.us[1]))
+        && !exists(/databases/$(database)/documents/blocks/$(request.resource.data.us[1] + '_' + request.resource.data.us[0]));
+      allow update: if on() && now() && request.auth.uid in resource.data.us && resource.data.fr != request.auth.uid
+        && resource.data.ok == false && request.resource.data.ok == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ok', 'at']);
+    }
+
+    // 막기: 막은 사람만 본다
+    match /blocks/{id} {
+      allow get, delete: if on() && resource.data.by == request.auth.uid;
+      allow create: if on() && now() && request.resource.data.keys().hasOnly(['by', 'at'])
+        && request.resource.data.by == request.auth.uid && id.matches('^' + request.auth.uid + '_.+$');
+    }
+
+    // 하루 선물: 친구에게, 한 사람에 하루 하나
+    match /gifts/{id} {
+      allow get, list: if on() && request.auth.uid == resource.data.to;
+      allow delete: if on() && (resource.data.to == request.auth.uid || resource.data.fr == request.auth.uid);
+      allow create: if on() && now()
+        && request.resource.data.keys().hasOnly(['fr', 'to', 'd', 'got', 'at'])
+        && request.resource.data.fr == request.auth.uid && request.resource.data.to is string
+        && request.resource.data.d == day() && request.resource.data.got == false
+        && id == request.auth.uid + '_' + request.resource.data.to + '_' + string(day())
+        && get(/databases/$(database)/documents/links/$(pair(request.auth.uid, request.resource.data.to))).data.ok == true;
+      allow update: if on() && resource.data.to == request.auth.uid && resource.data.got == false
+        && request.resource.data.got == true && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['got']);
+    }
+
+    // 주간 순위: b 대장전, m 버려진 말. 이번 주 것만, 자기 것만, 오늘까지의 날만
+    match /boards/{bd}/s/{id} {
+      function cap() { return bd.matches('.*_b$') ? 160 : 150; }
+      function d7(d, i) { return d[i] is int && d[i] >= 0 && d[i] <= cap() && (i <= (day() + 3) % 7 || d[i] == 0); }
+      allow get: if on();
+      allow list: if on() && request.query.limit <= 1000;
+      allow delete: if me(id);
+      allow create, update: if me(id) && now() && (bd == string(week()) + '_b' || bd == string(week()) + '_m')
+        && request.resource.data.keys().hasOnly(['nick', 'rep', 'p', 'd', 'at'])
+        && getAfter(/databases/$(database)/documents/cards/$(id)).data.nick == request.resource.data.nick && who(request.resource.data.rep)
+        && request.resource.data.d is list && request.resource.data.d.size() == 7
+        && d7(request.resource.data.d, 0) && d7(request.resource.data.d, 1) && d7(request.resource.data.d, 2) && d7(request.resource.data.d, 3)
+        && d7(request.resource.data.d, 4) && d7(request.resource.data.d, 5) && d7(request.resource.data.d, 6)
+        && request.resource.data.p is int && request.resource.data.p > 0 && request.resource.data.p <= cap() * 5
+        && request.resource.data.p <= request.resource.data.d[0] + request.resource.data.d[1] + request.resource.data.d[2] + request.resource.data.d[3]
+          + request.resource.data.d[4] + request.resource.data.d[5] + request.resource.data.d[6];
+    }
+  }
+}
