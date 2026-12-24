@@ -82,8 +82,16 @@ service cloud.firestore {
         && request.resource.data.got == true && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['got']);
     }
 
-    // 의견: 쓰기만 된다. 읽는 것은 운영자가 콘솔에서 한다. 한 사람이 하루 열 번까지
+    // 운영자: 콘솔에서 admins 아래에 본인 번호로 문서를 만들어 둔 사람. 게임에서는 아무도 만들거나 고칠 수 없다
+    function adm() { return on() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    match /admins/{id} {
+      allow get: if me(id);
+    }
+
+    // 의견: 누구나 쓰고, 지우는 것은 운영자만. 한 사람이 하루 열 번까지
     match /notes/{id} {
+      allow get, delete: if adm();
+      allow list: if on() && request.query.limit <= 200; // 시험 기간에만. 정식 출시 전에 adm()으로 되돌린다
       allow create: if on() && now()
         && request.resource.data.keys().hasOnly(['by', 'k', 't', 'v', 'w', 'h', 'at'])
         && request.resource.data.by == request.auth.uid
