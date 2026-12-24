@@ -82,6 +82,19 @@ service cloud.firestore {
         && request.resource.data.got == true && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['got']);
     }
 
+    // 의견: 쓰기만 된다. 읽는 것은 운영자가 콘솔에서 한다. 한 사람이 하루 열 번까지
+    match /notes/{id} {
+      allow create: if on() && now()
+        && request.resource.data.keys().hasOnly(['by', 'k', 't', 'v', 'w', 'h', 'at'])
+        && request.resource.data.by == request.auth.uid
+        && id.matches('^' + request.auth.uid + '_' + string(day()) + '_[0-9]$')
+        && request.resource.data.k is int && request.resource.data.k >= 0 && request.resource.data.k <= 2
+        && request.resource.data.t is string && request.resource.data.t.size() >= 5 && request.resource.data.t.size() <= 500
+        && request.resource.data.v is string && request.resource.data.v.size() <= 20
+        && request.resource.data.w is int && request.resource.data.w >= 0 && request.resource.data.w <= 9999
+        && request.resource.data.h is int && request.resource.data.h >= 0 && request.resource.data.h <= 9999;
+    }
+
     // 주간 순위: b 대장전, m 버려진 말. 이번 주 것만, 자기 것만, 오늘까지의 날만
     match /boards/{bd}/s/{id} {
       function cap() { return bd.matches('.*_b$') ? 160 : 150; }
