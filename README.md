@@ -1,4 +1,4 @@
-# 남은 말들: 먹빛 전장
+# LEFT ON THE BOARD
 
 만들고 있는 게임의 시험판이다. 아는 사람끼리 해 보는 웹 베타이고 결제는 없다.
 
@@ -8,7 +8,6 @@
 
 ## 쓴 것
 - three.js (MIT)
-- 예산군 추사 사랑체 (공공누리 제1유형, 예산군)
-- 고운바탕 (SIL Open Font License 1.1)
+- 송명, 고운바탕, IM Fell Double Pica, IBM Plex Sans KR (SIL Open Font License 1.1)
 
 게임의 그림, 글, 코드는 허락 없이 옮겨 쓸 수 없다.
